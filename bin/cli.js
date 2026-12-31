@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { isUtf8 } from 'node:buffer';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { Writable } from 'node:stream';
@@ -41,7 +42,12 @@ function stop(message, code) {
   process.exitCode = code;
 }
 
-const readInput = () => readFileSync(0, 'utf8').replace(/\r?\n$/, '');
+function readInput() {
+  const bytes = readFileSync(0);
+  // Decoding would replace invalid bytes, and the code would then hold a different password.
+  if (!isUtf8(bytes)) throw new Error('Standard input is not valid UTF-8');
+  return bytes.toString('utf8').replace(/\r?\n$/, '');
+}
 
 /** Asks for the password without showing it. @returns {Promise<string>} */
 function promptPassword() {
@@ -165,6 +171,11 @@ async function main() {
     return stop(`Error: ${values.output} already exists. Use --force to replace it`, 2);
   }
 }
+
+// A reader such as head may close the pipe early.
+process.stdout.on('error', (error) => {
+  if (/** @type {NodeJS.ErrnoException} */ (error).code !== 'EPIPE') throw error;
+});
 
 main().catch((error) => {
   stop(`Error: ${error instanceof Error ? error.message : String(error)}`, 2);
