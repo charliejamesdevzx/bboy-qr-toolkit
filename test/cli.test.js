@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -11,7 +12,7 @@ const CLI = fileURLToPath(new URL('../bin/cli.js', import.meta.url));
 const directory = mkdtempSync(join(tmpdir(), 'bboy-qr-'));
 after(() => rmSync(directory, { recursive: true }));
 
-/** @param {string[]} args @param {string} [input] */
+/** @param {string[]} args @param {string | Buffer} [input] */
 const run = (args, input = '') =>
   spawnSync(process.execPath, [CLI, ...args], { input, encoding: 'utf8', timeout: 10_000 });
 
@@ -68,4 +69,30 @@ test('uses distinct exit codes', () => {
   assert.equal(run(['text', 'a', '--margin', '']).status, 2);
   assert.equal(run(['text', 'a', '--format', 'png']).status, 2);
   assert.equal(run(['text', 'a', '-o', join(directory, 'missing', 'x.svg')]).status, 2);
+});
+
+test('refuses standard input that is not UTF-8 instead of encoding other text', () => {
+  const password = Buffer.from('p\xe9ssword', 'latin1');
+  for (const args of [['wifi', '--ssid', 'Home'], ['text'], ['url']]) {
+    const result = run(args, password);
+    assert.equal(result.status, 2, args[0]);
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr, /not valid UTF-8/);
+    assert.doesNotMatch(result.stderr, /ssword/);
+  }
+  assert.equal(scanSvg(run(['text', '--format', 'svg'], 'pé\n').stdout)?.text, 'pé');
+});
+
+test('a reader that closes the pipe early is not a failure', async () => {
+  // A dense code makes the SVG larger than a pipe holds, so it is still being written.
+  const child = spawn(process.execPath, [CLI, 'text', '--format', 'svg'], { timeout: 10_000 });
+  let errors = '';
+  child.stderr.setEncoding('utf8').on('data', (text) => {
+    errors += text;
+  });
+  child.stdout.once('data', () => child.stdout.destroy());
+  child.stdin.end('a1B'.repeat(700));
+  const [code] = await once(child, 'close');
+  assert.equal(errors, '');
+  assert.equal(code, 0);
 });
