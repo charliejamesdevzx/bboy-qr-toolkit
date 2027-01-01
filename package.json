@@ -1,6 +1,6 @@
 {
   "name": "bboy-qr-toolkit",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Generate QR codes as SVG or terminal text without sending data to any online service.",
   "keywords": [
     "qr-code",
