@@ -7,7 +7,7 @@ Generate QR codes as SVG or terminal text from the command line or JavaScript. E
 Requires Node.js 22 or later.
 
 ```bash
-npm install --global github:charliejamesdevzx/bboy-qr-toolkit#v1.0.0
+npm install --global github:charliejamesdevzx/bboy-qr-toolkit#v1.0.1
 ```
 
 ## Command line
